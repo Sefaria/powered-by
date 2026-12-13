@@ -10,8 +10,8 @@ import styles from './SiteHeader.module.css'
 export const SEFARIA_URL = 'https://www.sefaria.org'
 export const DEVELOPERS_URL = 'https://developers.sefaria.org'
 export const DONATE_URL = 'https://www.sefaria.org/donate'
-// Link target only; the visible copy never mentions the form provider.
-export const SUBMIT_URL = 'https://sefaria.formstack.com/forms/powered_by_sefaria_submission_form'
+// Link target only; the visible copy never mentions the form's host.
+export const SUBMIT_URL = 'https://www.sefaria.org/settings/developer?share'
 
 interface SiteHeaderProps {
   /** An optional in-app link shown first, e.g. back to all projects on /charts. */

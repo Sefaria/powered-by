@@ -165,17 +165,18 @@ test.describe('responsive layout', () => {
 })
 
 test.describe('submit a project', () => {
-  const FORM = 'https://sefaria.formstack.com/forms/powered_by_sefaria_submission_form'
+  // Keep in step with SUBMIT_URL in SiteHeader.tsx; the e2e tsconfig cannot import .tsx files.
+  const SUBMIT_URL = 'https://www.sefaria.org/settings/developer?share'
 
   test('header link opens the form in a new tab; the footer has none', async ({ page }) => {
     await page.goto('/')
     await waitForProjects(page)
     const link = page.locator('header').getByRole('link', { name: 'Submit a project' })
     await expect(link).toBeVisible()
-    await expect(link).toHaveAttribute('href', FORM)
+    await expect(link).toHaveAttribute('href', SUBMIT_URL)
     await expect(link).toHaveAttribute('target', '_blank')
     await expect(link).toHaveAttribute('rel', 'noopener noreferrer')
-    await expect(page.locator('footer a[href*="formstack"]')).toHaveCount(0)
+    await expect(page.locator(`footer a[href="${SUBMIT_URL}"]`)).toHaveCount(0)
     await expect(page.locator('footer').getByText('Submit a project')).toHaveCount(0)
   })
 
