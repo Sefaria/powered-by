@@ -64,19 +64,23 @@ All data comes from one request to `https://www.sefaria.org/api/powered-by`, mad
 | `/projects/:slug` | One project. The slug is `${id}-${name}` (`141-torah-mcp`); only the id is used, a stale name redirects. |
 | `/charts`         | "Powered by Sefaria in numbers". Unlisted: `noindex, nofollow`, not linked anywhere.                     |
 
-The build is a static single-page app, so the host **must serve `index.html` for any unknown path** (otherwise `/charts` and project links 404 on refresh). On Coolify, enable the SPA fallback, or use nginx. The category images under `/category-art/` never change under the same name, so give them a long cache:
-
-```nginx
-location /category-art/ {
-  add_header Cache-Control "public, max-age=31536000, immutable";
-}
-
-location / {
-  try_files $uri /index.html;
-}
-```
+The build is a static single-page app served by nginx ([`deploy/nginx.conf`](deploy/nginx.conf)), which returns `index.html` for any unknown path (otherwise `/charts` and project links would 404 on refresh) and caches `/assets/` and `/category-art/` for a year, since those files never change under the same name.
 
 An unknown project id renders a "Project not found" page and sets `<meta name="prerender-status-code" content="404">` for prerendering services; a plain static host still answers 200 for it.
+
+## Deployment
+
+<https://powered-by.sefaria.org> runs in Sefaria's dev Kubernetes cluster, behind Cloudflare. Every push to `main` deploys:
+
+1. [`build.yaml`](.github/workflows/build.yaml) builds the [`Dockerfile`](Dockerfile), smoke-tests the image and pushes it to Artifact Registry as `sha-<short commit>`. Pull requests build and test the image without pushing it.
+2. It dispatches `powered-by-deploy.yaml` in `Sefaria/infrastructure`, which sets that tag in `dev/cluster-1/spec/powered-by/helmrelease.yaml`. This needs the `API_TOKEN` repository secret; without it the image is built but not deployed.
+3. Flux applies the change within about 5 minutes.
+
+To roll back, run `powered-by-deploy.yaml` in `Sefaria/infrastructure` with an earlier tag. To test the image locally:
+
+```bash
+docker build -t powered-by . && bash deploy/smoke-test.sh powered-by
+```
 
 ## Brand purple
 

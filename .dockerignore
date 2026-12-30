@@ -1,0 +1,12 @@
+.git
+.github
+docs
+e2e
+*.md
+Dockerfile
+.dockerignore
+node_modules
+dist
+playwright-report
+test-results
+screenshots

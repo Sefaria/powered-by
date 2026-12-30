@@ -1,0 +1,91 @@
+name: Build image
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      PUSH: ${{ github.event_name == 'push' }}
+      REGISTRY: us-east1-docker.pkg.dev
+      IMAGE: us-east1-docker.pkg.dev/production-deployment/powered-by/powered-by
+    outputs:
+      tag: ${{ steps.sha.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - id: sha
+        run: echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - id: auth
+        name: Authenticate to Google Cloud
+        if: env.PUSH == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          token_format: access_token
+          workload_identity_provider: projects/775721374063/locations/global/workloadIdentityPools/github/providers/github
+          service_account: github-powered-by@production-deployment.iam.gserviceaccount.com
+
+      - name: Login to GAR
+        if: env.PUSH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: oauth2accesstoken
+          password: '${{ steps.auth.outputs.access_token }}'
+
+      - name: Build
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          load: true
+          tags: ${{ env.IMAGE }}:${{ steps.sha.outputs.tag }}
+
+      # Same restrictions as the pod: read-only root, uid 101, no capabilities, only /tmp writable.
+      - name: Smoke test
+        env:
+          REF: ${{ env.IMAGE }}:${{ steps.sha.outputs.tag }}
+        run: bash deploy/smoke-test.sh "$REF"
+
+      - name: Push
+        if: env.PUSH == 'true'
+        env:
+          REF: ${{ env.IMAGE }}:${{ steps.sha.outputs.tag }}
+        run: docker push "$REF"
+
+  deploy:
+    # Sefaria/infrastructure's powered-by-deploy workflow sets this tag in the HelmRelease; Flux rolls
+    # it out within about 5 minutes.
+    needs: build
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    concurrency: deploy-dev
+    steps:
+      - name: Dispatch the infrastructure deploy
+        env:
+          TOKEN: ${{ secrets.API_TOKEN }}
+          TAG: ${{ needs.build.outputs.tag }}
+        run: |
+          if [ -z "$TOKEN" ]; then
+            echo "::warning::API_TOKEN is not set, so $TAG was built but not deployed"
+            exit 0
+          fi
+          echo "Deploying image tag $TAG"
+          curl --fail -sS -X POST \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer $TOKEN" \
+            https://api.github.com/repos/Sefaria/infrastructure/actions/workflows/powered-by-deploy.yaml/dispatches \
+            -d "{\"ref\":\"main\",\"inputs\":{\"appVersion\":\"$TAG\",\"environment\":\"dev\"}}"
